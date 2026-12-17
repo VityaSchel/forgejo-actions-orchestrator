@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use tracing::{info, warn};
@@ -11,7 +12,10 @@ use crate::naming;
 use crate::policy::{self, JobRequest};
 use crate::provider::{placements, Fleet, Machine};
 
-use super::{Orchestrator, Queued, Survey};
+use super::{Hold, Orchestrator, Queued, Survey};
+
+const FIRST_HOLD: Duration = Duration::from_secs(60);
+const LONGEST_HOLD: Duration = Duration::from_secs(15 * 60);
 
 impl<Q: Queue, F: Fleet> Orchestrator<Q, F> {
 	pub(super) async fn provision_arrived(
@@ -40,8 +44,6 @@ impl<Q: Queue, F: Fleet> Orchestrator<Q, F> {
 			.chain(self.unseen.keys().cloned())
 			.collect();
 
-		let mut pending: HashMap<String, usize> = HashMap::new();
-
 		for entry in queued.iter().filter(|e| e.job.status == "waiting") {
 			let handle = naming::truncated_handle(&entry.job.handle);
 			if !served.insert(handle.clone()) {
@@ -51,9 +53,7 @@ impl<Q: Queue, F: Fleet> Orchestrator<Q, F> {
 			if in_flight.iter().any(|name| name.ends_with(&tail)) {
 				continue;
 			}
-			if let Err(error) =
-				self.provision(entry, queued, survey, &mut pending).await
-			{
+			if let Err(error) = self.provision(entry, queued, survey).await {
 				self.alerts
 					.raise(
 						Kind::CreateFailed,
@@ -70,7 +70,6 @@ impl<Q: Queue, F: Fleet> Orchestrator<Q, F> {
 		entry: &Queued,
 		queued: &[Queued],
 		survey: &Survey,
-		pending: &mut HashMap<String, usize>,
 	) -> Result<()> {
 		let Queued { repo, job } = entry;
 		let run = self.forgejo.run(repo, job.run_id).await?;
@@ -98,9 +97,7 @@ impl<Q: Queue, F: Fleet> Orchestrator<Q, F> {
 			}
 		};
 
-		let quota = format!("{repo}/{}", class.provider);
-		let live = self.live_for(repo, class.provider, queued, survey)
-			+ pending.get(&quota).copied().unwrap_or(0);
+		let live = self.live_for(repo, class.provider, queued, survey);
 		if let Err(denial) =
 			policy::admit(&self.config, &class, repo, &request, live)
 		{
@@ -116,6 +113,14 @@ impl<Q: Queue, F: Fleet> Orchestrator<Q, F> {
 				.await;
 				return Ok(());
 			}
+		}
+
+		if self
+			.held
+			.get(&class.name())
+			.is_some_and(|hold| Instant::now() < hold.until)
+		{
+			return Ok(());
 		}
 
 		if survey.blind.contains(&class.provider) {
@@ -150,7 +155,7 @@ impl<Q: Queue, F: Fleet> Orchestrator<Q, F> {
 			Ok((placement, machine)) => {
 				self.unseen
 					.insert(machine.name.clone(), (class.provider, machine));
-				*pending.entry(quota).or_default() += 1;
+				self.held.remove(&class.name());
 				info!(machine = %name, %placement, "created");
 				self.alerts.clear(Kind::CreateFailed, &job.handle);
 				self.report(
@@ -164,6 +169,7 @@ impl<Q: Queue, F: Fleet> Orchestrator<Q, F> {
 				Ok(())
 			}
 			Err(error) => {
+				self.hold(&class.name());
 				if let Err(cleanup) =
 					self.forgejo.delete_runner(repo, registration.id).await
 				{
@@ -180,6 +186,21 @@ impl<Q: Queue, F: Fleet> Orchestrator<Q, F> {
 				Err(error)
 			}
 		}
+	}
+
+	pub(super) fn hold(&mut self, class: &str) {
+		let delay = self
+			.held
+			.get(class)
+			.map_or(FIRST_HOLD, |hold| (hold.delay * 2).min(LONGEST_HOLD));
+		warn!(%class, seconds = delay.as_secs(), "holding back: no placement worked");
+		self.held.insert(
+			class.to_owned(),
+			Hold {
+				until: Instant::now() + delay,
+				delay,
+			},
+		);
 	}
 
 	pub(super) fn log_refusal(&mut self, handle: &str, denial: &str) {

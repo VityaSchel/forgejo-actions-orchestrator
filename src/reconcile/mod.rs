@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tracing::warn;
 
@@ -27,6 +27,13 @@ pub struct Orchestrator<Q: Queue, F: Fleet> {
 	pub(crate) missed_machines: HashMap<String, (u32, Instant)>,
 	pub(crate) unseen: HashMap<String, (Provider, Machine)>,
 	pub(crate) refusals: HashMap<String, String>,
+	pub(crate) held: HashMap<String, Hold>,
+}
+
+/// A class whose every placement failed waits before it asks its provider again
+pub(crate) struct Hold {
+	pub(crate) until: Instant,
+	pub(crate) delay: Duration,
 }
 
 pub(crate) struct Queued {
@@ -57,6 +64,7 @@ impl<Q: Queue, F: Fleet> Orchestrator<Q, F> {
 			refusals: HashMap::new(),
 			missed_machines: HashMap::new(),
 			unseen: HashMap::new(),
+			held: HashMap::new(),
 		}
 	}
 

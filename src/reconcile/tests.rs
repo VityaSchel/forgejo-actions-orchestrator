@@ -119,6 +119,8 @@ struct FakeFleet {
 	list_fails: bool,
 	destroyed: Mutex<Vec<String>>,
 	created: Mutex<Vec<String>>,
+	create_fails: bool,
+	attempts: Mutex<Vec<String>>,
 }
 
 impl FakeFleet {
@@ -128,6 +130,8 @@ impl FakeFleet {
 			list_fails: false,
 			destroyed: Mutex::new(Vec::new()),
 			created: Mutex::new(Vec::new()),
+			create_fails: false,
+			attempts: Mutex::new(Vec::new()),
 		}
 	}
 }
@@ -152,6 +156,10 @@ impl Fleet for FakeFleet {
 		_: Option<&str>,
 		_: &str,
 	) -> Result<Machine> {
+		self.attempts.lock().unwrap().push(name.into());
+		if self.create_fails {
+			anyhow::bail!("Server is out of stock");
+		}
 		self.created.lock().unwrap().push(name.into());
 		Ok(Machine {
 			id: "new".into(),
@@ -825,4 +833,64 @@ async fn a_rename_must_not_double_the_quota() {
 		created.is_empty(),
 		"acme/widgets is granted 2 hetzner machines and 2 already serve it, but created {created:?}"
 	);
+}
+
+#[tokio::test]
+async fn a_machine_made_earlier_in_the_tick_counts_once_against_the_grant() {
+	let queue = FakeQueue {
+		repo: repo("widgets"),
+		jobs: Ok(vec![job("a"), job("b")]),
+		..Default::default()
+	};
+	let mut orchestrator = orchestrator(queue, FakeFleet::with(Vec::new()));
+	orchestrator.tick().await;
+
+	assert_eq!(
+		orchestrator.clouds.created.lock().unwrap().len(),
+		2,
+		"acme/widgets is granted two hetzner machines, so both jobs fit"
+	);
+}
+
+#[tokio::test]
+async fn holds_back_a_class_whose_every_placement_failed() {
+	let queue = FakeQueue {
+		repo: repo("widgets"),
+		jobs: Ok(vec![job("a"), job("b")]),
+		..Default::default()
+	};
+	let mut fleet = FakeFleet::with(Vec::new());
+	fleet.create_fails = true;
+	let mut orchestrator = orchestrator(queue, fleet);
+	orchestrator.tick().await;
+	let first = orchestrator.clouds.attempts.lock().unwrap().clone();
+	orchestrator.tick().await;
+	let after = orchestrator.clouds.attempts.lock().unwrap().clone();
+
+	assert!(!first.is_empty(), "the first job should try its placements");
+	assert!(
+		first.iter().all(|name| name.ends_with("-a")),
+		"the second job of the same class should wait out the hold: {first:?}"
+	);
+	assert_eq!(
+		after.len(),
+		first.len(),
+		"the next tick should not ask the provider again during the hold"
+	);
+}
+
+#[tokio::test]
+async fn a_placement_that_works_again_lifts_the_hold() {
+	let queue = FakeQueue {
+		repo: repo("widgets"),
+		jobs: Ok(vec![job("a")]),
+		..Default::default()
+	};
+	let mut orchestrator = orchestrator(queue, FakeFleet::with(Vec::new()));
+	orchestrator.hold(CLASS);
+	orchestrator.held.get_mut(CLASS).unwrap().until = Instant::now();
+	orchestrator.tick().await;
+
+	assert_eq!(orchestrator.clouds.created.lock().unwrap().len(), 1);
+	assert!(orchestrator.held.is_empty());
 }
