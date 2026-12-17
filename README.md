@@ -20,15 +20,16 @@ allowed_events = ["workflow_dispatch"]
 
 One label names the provider. See [config.example.toml](./config.example.toml).
 
-| Provider       | `provider` | `image`                         | `locations`                   |
-| -------------- | ---------- | ------------------------------- | ----------------------------- |
-| Hetzner Cloud  | `hetzner`  | image name or snapshot id       | `fsn1`, `hel1`                |
-| Vultr          | `vultr`    | numeric `os_id`                 | `ams`, `ewr`                  |
-| Cherry Servers | `cherry`   | OS slug                         | `LT-Siauliai`, `US-Chicago`   |
-| Scaleway       | `scaleway` | marketplace label or image UUID | `fr-par-1`, `nl-ams-1`        |
-| Gcore          | `gcore`    | image UUID                      | numeric region id: `30`, `76` |
+| Provider       | `provider`     | `image`                         | `locations`                   |
+| -------------- | -------------- | ------------------------------- | ----------------------------- |
+| Hetzner Cloud  | `hetzner`      | image name or snapshot id       | `fsn1`, `hel1`                |
+| Vultr          | `vultr`        | numeric `os_id`                 | `ams`, `ewr`                  |
+| Cherry Servers | `cherry`       | OS slug                         | `LT-Siauliai`, `US-Chicago`   |
+| Scaleway       | `scaleway`     | marketplace label or image UUID | `fr-par-1`, `nl-ams-1`        |
+| Gcore          | `gcore`        | image UUID                      | numeric region id: `30`, `76` |
+| DigitalOcean   | `digitalocean` | image slug or snapshot id       | `ams3`, `fra1`                |
 
-Each provider's list inside a `[plans]` table takes that provider's server type names, tried in order. The end of [config.example.toml](./config.example.toml) lists every type with its price.
+Each provider's list inside a `[plans]` table takes that provider's server type names, tried in order. The end of [config.example.toml](./config.example.toml) lists every type with its price; DigitalOcean's sizes are listed by its `GET /v2/sizes` API.
 
 - Hetzner resolves an image name for each plan's architecture, so one plan ladder can mix x86 and Arm. A snapshot id boots only on the architecture it was taken on.
 - Scaleway resolves a marketplace label to the variant each plan and zone supports.
@@ -97,6 +98,7 @@ The steps use `example` as the instance name. Choose your own instance name and 
    printf %s 'ID'    > scaleway-project-id
    printf %s 'TOKEN' > gcore-token
    printf %s 'ID'    > gcore-project-id
+   printf %s 'TOKEN' > digitalocean-token
 
    chmod 400 ./*
    ```
@@ -110,10 +112,11 @@ The steps use `example` as the instance name. Choose your own instance name and 
    | `cherry-token`, `cherry-project-id`     | API key and project ID                                                    |
    | `scaleway-token`, `scaleway-project-id` | IAM API secret key with Instances and Block Storage write, and project ID |
    | `gcore-token`, `gcore-project-id`       | Permanent API token and Cloud project ID                                  |
+   | `digitalocean-token`                    | Personal access token: droplet create, read and delete, ssh_key read      |
 
    Issue Forgejo tokens in Settings → Applications → New token, `repository` set to **Read and write**.
 
-   The daemon destroys any machine whose name starts with `machine_prefix` and matches no class. Give it a cloud project, or on Vultr an account, that runs nothing else.
+   The daemon destroys any machine whose name starts with `machine_prefix` and matches no class. Give it a cloud project, or on Vultr and DigitalOcean an account, that runs nothing else.
 
 ## Usage
 

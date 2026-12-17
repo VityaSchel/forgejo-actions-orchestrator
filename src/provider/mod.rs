@@ -1,4 +1,5 @@
 mod cherry;
+mod digitalocean;
 mod gcore;
 mod hetzner;
 mod scaleway;
@@ -42,6 +43,7 @@ pub trait Cloud {
 
 pub enum Backend {
 	Cherry(cherry::Cherry),
+	DigitalOcean(digitalocean::DigitalOcean),
 	Gcore(gcore::Gcore),
 	Hetzner(hetzner::Hetzner),
 	Scaleway(scaleway::Scaleway),
@@ -60,6 +62,10 @@ impl Backend {
 	) -> Result<Machine> {
 		match self {
 			Self::Cherry(c) => {
+				c.create(name, plan, location, image, ssh_key, user_data)
+					.await
+			}
+			Self::DigitalOcean(c) => {
 				c.create(name, plan, location, image, ssh_key, user_data)
 					.await
 			}
@@ -85,6 +91,7 @@ impl Backend {
 	pub async fn destroy(&self, id: &str) -> Result<()> {
 		match self {
 			Self::Cherry(c) => c.destroy(id).await,
+			Self::DigitalOcean(c) => c.destroy(id).await,
 			Self::Gcore(c) => c.destroy(id).await,
 			Self::Hetzner(c) => c.destroy(id).await,
 			Self::Scaleway(c) => c.destroy(id).await,
@@ -95,6 +102,7 @@ impl Backend {
 	pub async fn list(&self, prefix: &str) -> Result<Vec<Machine>> {
 		match self {
 			Self::Cherry(c) => c.list(prefix).await,
+			Self::DigitalOcean(c) => c.list(prefix).await,
 			Self::Gcore(c) => c.list(prefix).await,
 			Self::Hetzner(c) => c.list(prefix).await,
 			Self::Scaleway(c) => c.list(prefix).await,
@@ -159,6 +167,9 @@ impl Clouds {
 			let locations = host.locations.clone();
 			let backend = match kind {
 				Kind::Cherry => Backend::Cherry(cherry::Cherry::from_env()?),
+				Kind::DigitalOcean => Backend::DigitalOcean(
+					digitalocean::DigitalOcean::from_env()?,
+				),
 				Kind::Gcore => {
 					Backend::Gcore(gcore::Gcore::from_env(&locations)?)
 				}

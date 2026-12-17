@@ -33,6 +33,11 @@ ssh_key = "ci"
 # locations = ["30"]
 # ssh_key = "ci"
 
+#! Droplets are listed account-wide, so give it an account that runs nothing else
+# [provider.digitalocean]
+# locations = ["ams3", "fra1", "lon1"]
+# ssh_key = "ci"
+
 #! ========== Images ==========
 
 [image.debian]
@@ -40,6 +45,7 @@ hetzner = "debian-12"
 # cherry = "debian_12_64bit"
 #! 2136: Debian 12 x64
 # vultr = "2136"
+# digitalocean = "debian-12-x64"
 
 #! A snapshot's SOURCE disk is a floor on every plan, and it boots only on its own architecture
 [image.toolchain]
@@ -54,6 +60,7 @@ hetzner = ["cx33", "cx43", "cpx31"]
 [plans.8c16g]
 hetzner = ["cx43", "cx53", "cpx41", "cpx42"]
 # cherry = ["G1-8-32gb-200nv-ded", "G1-12-48gb-300nv-ded"]
+# digitalocean = ["c-8", "s-8vcpu-16gb-amd"]
 
 [plans.arm-8c16g]
 hetzner = ["cax31", "cax41"]

@@ -147,6 +147,7 @@ impl Class {
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
 	Cherry,
+	DigitalOcean,
 	Gcore,
 	Hetzner,
 	Scaleway,
@@ -154,8 +155,9 @@ pub enum Provider {
 }
 
 impl Provider {
-	pub const ALL: [Self; 5] = [
+	pub const ALL: [Self; 6] = [
 		Self::Cherry,
+		Self::DigitalOcean,
 		Self::Gcore,
 		Self::Hetzner,
 		Self::Scaleway,
@@ -165,6 +167,7 @@ impl Provider {
 	pub fn as_str(self) -> &'static str {
 		match self {
 			Self::Cherry => "cherry",
+			Self::DigitalOcean => "digitalocean",
 			Self::Gcore => "gcore",
 			Self::Hetzner => "hetzner",
 			Self::Scaleway => "scaleway",
