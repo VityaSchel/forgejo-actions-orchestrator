@@ -39,14 +39,33 @@ Each provider's list inside a `[plans]` table takes that provider's server type 
 
 The steps use `example` as the instance name. Choose your own instance name and use it in the config file, the credentials directory and the systemd drop-in.
 
-1. Download the binary from [Releases](https://git.hloth.dev/hloth/forgejo-actions-orchestrator/releases) (4.6 MB):
+1. Download the binary (4.6 MB) and its signed checksum from [Releases](https://git.hloth.dev/hloth/forgejo-actions-orchestrator/releases):
 
    ```sh
-   wget https://git.hloth.dev/hloth/forgejo-actions-orchestrator/releases/download/v1.3.0/forgejo-actions-orchestrator-linux-x86_64
+   RELEASE=https://git.hloth.dev/hloth/forgejo-actions-orchestrator/releases/download/v1.3.0
+   wget $RELEASE/forgejo-actions-orchestrator-linux-x86_64 $RELEASE/SHA256SUMS.asc
+   ```
+
+   Check the signature. `gpg --verify` must name the key `036F 7D22 4297 D873 A4FC  E9DA 299E 9A45 0132 A28C`:
+
+   ```sh
+   wget -qO- https://git.hloth.dev/hloth.gpg | gpg --import
+   gpg --verify SHA256SUMS.asc
+   ```
+
+   Check the binary. `sha256sum` must print `OK`:
+
+   ```sh
+   gpg --decrypt SHA256SUMS.asc 2>/dev/null | grep forgejo-actions-orchestrator-linux-x86_64 | sha256sum -c -
+   ```
+
+   Install it:
+
+   ```sh
    install -Dm755 forgejo-actions-orchestrator-linux-x86_64 /usr/local/bin/forgejo-actions-orchestrator
    ```
 
-   Builds are [reproducible](./CONTRIBUTING.md#cross-compile).
+   Builds are [reproducible](./CONTRIBUTING.md#releases).
 
    Or build it from source. `rustup` installs the toolchain from `rust-toolchain.toml` on first use.
 
