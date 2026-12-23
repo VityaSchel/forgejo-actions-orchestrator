@@ -39,7 +39,7 @@ artifact=$(curl -fsS "$api/actions/runs/$hetzner_id/artifacts" | jq -r '[.[] | s
 curl -fsSLo "$work/hetzner.zip" "$artifact"
 unzip -p "$work/hetzner.zip" SHA256SUMS >"$work/hetzner"
 
-github_id=$(gh run list --repo "$mirror" --workflow reproduce.yml --branch "$tag" --commit "$commit" --json databaseId --jq '.[0].databaseId // empty')
+github_id=$(gh run list --repo "$mirror" --workflow reproduce.yml --branch "$tag" --commit "$commit" --json databaseId,conclusion --jq '[.[] | select(.conclusion != "cancelled")][0].databaseId // empty')
 [ -n "$github_id" ] || fail "GitHub hasn't built $tag"
 gh run download "$github_id" --repo "$mirror" --name SHA256SUMS --dir "$work/github"
 
