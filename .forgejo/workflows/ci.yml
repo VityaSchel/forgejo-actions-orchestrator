@@ -94,4 +94,4 @@ jobs:
         run: cd "$WORKSPACE" && cargo test --locked
 
       - name: Shellcheck
-        run: cd "$WORKSPACE" && shellcheck src/boot.sh deploy/build.sh
+        run: cd "$WORKSPACE" && shellcheck src/boot.sh deploy/build.sh deploy/release.sh

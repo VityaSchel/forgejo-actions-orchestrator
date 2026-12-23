@@ -29,15 +29,26 @@ python3 scripts/pricing.py           # print
 python3 scripts/pricing.py --write   # rewrite config.example.toml
 ```
 
-### Cross-compile
+## Releases
 
-`deploy/build.sh` builds a reproducible static `x86_64-unknown-linux-musl` binary. It needs cargo-zigbuild and zig 0.16.0 on top of the pinned toolchain.
+`deploy/build.sh` builds a static `x86_64-unknown-linux-musl` binary, the same byte for byte on Linux x86_64 and macOS arm64. It needs [rustup](https://rustup.rs), curl, xz and a C compiler, and downloads the pinned zig and cargo-zigbuild into `~/.cache/forgejo-actions-orchestrator`.
 
-Install zig from the [official tarball](https://ziglang.org/download/). A package manager's zig linked against system LLVM reports the same `zig version` but emits different machine code, so `build.sh` rejects any zig whose clang differs from the tarball's.
+### Verify a release
 
 ```sh
-./deploy/build.sh    # prints the SHA-256
-# -> target/x86_64-unknown-linux-musl/release/forgejo-actions-orchestrator
+git checkout <tag>
+git verify-tag <tag>
+./deploy/build.sh
 ```
 
-Canonical releases builder in release.yml CI workflow is Linux x86_64.
+The printed SHA-256 must match the one in the release's `SHA256SUMS.asc`. To check GitHub's attestation instead:
+
+```sh
+gh attestation verify forgejo-actions-orchestrator-linux-x86_64 --repo VityaSchel/forgejo-actions-orchestrator
+```
+
+### Publish a release
+
+1. Push the signed tag. [release.yml](./.forgejo/workflows/release.yml) builds it at Hetzner and [reproduce.yml](./.github/workflows/reproduce.yml) on GitHub.
+2. Run `deploy/release.sh <tag>`. It builds the tag again and signs the checksums only if all three builds match. It needs `gh`, `jq` and the release key.
+3. Publish the release with the binary, `SHA256SUMS.asc` and the notes it wrote. GitHub then compares the published files with its own build and attests them.
