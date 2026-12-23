@@ -1,0 +1,111 @@
+name: Reproduce
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reproduce-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TAG: ${{ github.ref_name }}
+  SERVER: https://git.hloth.dev
+  REPOSITORY: hloth/forgejo-actions-orchestrator
+  KEY: 036F7D224297D873A4FCE9DA299E9A450132A28C
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      sums: ${{ steps.build.outputs.sums }}
+    steps:
+      - name: Fetch the source
+        run: |
+          git init --quiet source
+          git -C source fetch --quiet --depth 1 "$SERVER/$REPOSITORY.git" "$GITHUB_REF:refs/source"
+          [ "$(git -C source rev-parse "refs/source^{commit}")" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF is another commit in this mirror"; exit 1; }
+          git -C source checkout --quiet "$GITHUB_SHA"
+
+      - name: Check the signed tag
+        if: github.ref_type == 'tag'
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$TAG is not a release tag"
+          curl --fail --silent --show-error --proto '=https' "$SERVER/hloth.gpg" | gpg --batch --quiet --import
+          signature=$(git -C source verify-tag --raw refs/source 2>&1) || true
+          grep -q "^\[GNUPG:\] GOODSIG " <<< "$signature" && grep -q "^\[GNUPG:\] VALIDSIG $KEY " <<< "$signature" || fail "$TAG is not signed with $KEY"
+          git -C source cat-file tag refs/source | sed '/^$/q' | grep -qx "tag $TAG" || fail "the signed tag behind $TAG has another name"
+
+      - name: Build
+        id: build
+        run: |
+          source/deploy/build.sh
+          { echo "sums<<END"; cat source/target/dist/SHA256SUMS; echo END; } >> "$GITHUB_OUTPUT"
+          { echo '```'; cat source/target/dist/SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Offer the checksums for signing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SHA256SUMS
+          path: source/target/dist/SHA256SUMS
+          if-no-files-found: error
+
+  published:
+    if: github.ref_type == 'tag'
+    needs: rebuild
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      SUMS: ${{ needs.rebuild.outputs.sums }}
+    steps:
+      - name: Wait for the signed release
+        run: |
+          echo "$SUMS" > sums
+          deadline=$((SECONDS + 5 * 3600))
+          until curl --fail --silent --location --proto '=https' --output SHA256SUMS.asc "$SERVER/$REPOSITORY/releases/download/$TAG/SHA256SUMS.asc"; do
+            [ "$SECONDS" -lt "$deadline" ] || { echo "::error::$TAG isn't published yet; re-run the failed jobs once it is"; exit 1; }
+            sleep 60
+          done
+
+      - name: Compare the signed checksums with this build
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          curl --fail --silent --show-error --proto '=https' "$SERVER/hloth.gpg" | gpg --batch --quiet --import
+          signature=$(gpg --batch --status-fd 1 --output signed --decrypt SHA256SUMS.asc 2> /dev/null) || true
+          grep -q "^\[GNUPG:\] GOODSIG " <<< "$signature" && grep -q "^\[GNUPG:\] VALIDSIG $KEY " <<< "$signature" || fail "the checksums are not signed with $KEY"
+          grep -q "^built $GITHUB_SHA " signed || fail "the signed checksums name another commit than $TAG"
+          diff sums <(grep -E '^[0-9a-f]{64}  ' signed) || fail "the signed checksums differ from this build"
+
+      - name: Compare the published files with this build
+        run: |
+          while read -r _ file; do
+            curl --fail --silent --show-error --location --proto '=https' --remote-name "$SERVER/$REPOSITORY/releases/download/$TAG/$file"
+          done < sums
+          sha256sum --check --strict sums
+
+  attest:
+    needs: [rebuild, published]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: List the files
+        env:
+          SUMS: ${{ needs.rebuild.outputs.sums }}
+        run: echo "$SUMS" > sums
+
+      - name: Attest them
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: sums
