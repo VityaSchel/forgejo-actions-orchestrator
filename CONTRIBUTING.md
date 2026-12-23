@@ -41,7 +41,7 @@ git verify-tag <tag>
 ./deploy/build.sh
 ```
 
-The printed SHA-256 must match the one in the release's `SHA256SUMS.asc`. To check GitHub's attestation instead:
+The printed SHA-256 must match the one in the release's `SHA256SUMS.asc`. Releases after v1.3.0 are also attested by GitHub:
 
 ```sh
 gh attestation verify forgejo-actions-orchestrator-linux-x86_64 --repo VityaSchel/forgejo-actions-orchestrator
