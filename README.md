@@ -42,7 +42,7 @@ The steps use `example` as the instance name. Choose your own instance name and 
 1. Download the binary (4.6 MB) and its signed checksum from [Releases](https://git.hloth.dev/hloth/forgejo-actions-orchestrator/releases):
 
    ```sh
-   RELEASE=https://git.hloth.dev/hloth/forgejo-actions-orchestrator/releases/download/v1.3.0
+   RELEASE=https://git.hloth.dev/hloth/forgejo-actions-orchestrator/releases/download/v1.3.1
    wget $RELEASE/forgejo-actions-orchestrator-linux-x86_64 $RELEASE/SHA256SUMS.asc
    ```
 
