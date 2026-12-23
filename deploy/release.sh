@@ -16,7 +16,9 @@ fail() {
 }
 
 signature=$(git -C "$root" verify-tag --raw "refs/tags/$tag" 2>&1) || true
+grep -q "^\[GNUPG:\] GOODSIG [0-9A-F]*${key: -16} " <<<"$signature" || fail "$tag has no good signature"
 grep -q "^\[GNUPG:\] VALIDSIG $key " <<<"$signature" || fail "$tag is not signed with $key"
+[ "$(git -C "$root" for-each-ref --format='%(tag)' "refs/tags/$tag")" = "$tag" ] || fail "the signed tag behind $tag has another name"
 commit=$(git -C "$root" rev-parse "refs/tags/$tag^{commit}")
 version=$(git -C "$root" show "$commit:Cargo.toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)
 [ "v$version" = "$tag" ] || fail "Cargo.toml is at $version, not $tag"

@@ -42,7 +42,7 @@ jobs:
           [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$TAG is not a release tag"
           curl --fail --silent --show-error --proto '=https' "$SERVER/hloth.gpg" | gpg --batch --quiet --import
           signature=$(git -C source verify-tag --raw refs/source 2>&1) || true
-          grep -q "^\[GNUPG:\] GOODSIG " <<< "$signature" && grep -q "^\[GNUPG:\] VALIDSIG $KEY " <<< "$signature" || fail "$TAG is not signed with $KEY"
+          grep -q "^\[GNUPG:\] GOODSIG [0-9A-F]*${KEY: -16} " <<< "$signature" && grep -q "^\[GNUPG:\] VALIDSIG $KEY " <<< "$signature" || fail "$TAG is not signed with $KEY"
           git -C source cat-file tag refs/source | sed '/^$/q' | grep -qx "tag $TAG" || fail "the signed tag behind $TAG has another name"
 
       - name: Build
@@ -81,7 +81,7 @@ jobs:
           fail() { echo "::error::$1"; exit 1; }
           curl --fail --silent --show-error --proto '=https' "$SERVER/hloth.gpg" | gpg --batch --quiet --import
           signature=$(gpg --batch --status-fd 1 --output signed --decrypt SHA256SUMS.asc 2> /dev/null) || true
-          grep -q "^\[GNUPG:\] GOODSIG " <<< "$signature" && grep -q "^\[GNUPG:\] VALIDSIG $KEY " <<< "$signature" || fail "the checksums are not signed with $KEY"
+          grep -q "^\[GNUPG:\] GOODSIG [0-9A-F]*${KEY: -16} " <<< "$signature" && grep -q "^\[GNUPG:\] VALIDSIG $KEY " <<< "$signature" || fail "the checksums are not signed with $KEY"
           grep -q "^built $GITHUB_SHA " signed || fail "the signed checksums name another commit than $TAG"
           diff sums <(grep -E '^[0-9a-f]{64}  ' signed) || fail "the signed checksums differ from this build"
 
